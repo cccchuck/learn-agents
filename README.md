@@ -1,5 +1,7 @@
 # learn-agents
 
+Inspired by [Learn Claude Code](https://learn.shareai.run/en/s01/).
+
 A CLI-based AI agent system built with Bun + TypeScript + Claude API.
 
 Features a team architecture where a lead agent coordinates dynamically created workers, equipped with tools for shell execution, file operations, task management, background jobs, skills, and inter-agent messaging.
