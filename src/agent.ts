@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import type { BackgroundTaskManager } from "./background.ts";
 import { autoCompact, manualCompact, microCompact } from "./compact.ts";
 import {
 	createToolExecutor,
@@ -11,6 +12,7 @@ export interface AgentOptions {
 	model: string;
 	systemPrompt: string;
 	tools: ToolDefinition[];
+	bgManager?: BackgroundTaskManager;
 }
 
 export class Agent {
@@ -20,6 +22,7 @@ export class Agent {
 	private tools: Anthropic.Tool[];
 	private executeTool: ReturnType<typeof createToolExecutor>;
 	private messages: Anthropic.MessageParam[] = [];
+	private bgManager?: BackgroundTaskManager;
 
 	constructor(options: AgentOptions) {
 		this.client = options.client;
@@ -27,6 +30,7 @@ export class Agent {
 		this.systemPrompt = options.systemPrompt;
 		this.tools = toAnthropicTools(options.tools);
 		this.executeTool = createToolExecutor(options.tools);
+		this.bgManager = options.bgManager;
 	}
 
 	async run(userMessage: string): Promise<string> {
@@ -45,6 +49,21 @@ export class Agent {
 			if (compacted) {
 				this.messages = compacted;
 				console.log("\n> [auto_compact] Context compacted to disk");
+			}
+
+			// Drain completed background tasks into context
+			if (this.bgManager) {
+				const bgResults = this.bgManager.drain();
+				if (bgResults.length > 0) {
+					const bgMessage = bgResults.join("\n\n");
+					console.log(
+						`\n> [bg] ${bgResults.length} background task(s) completed`,
+					);
+					this.messages.push({
+						role: "user",
+						content: `[Background tasks completed]\n${bgMessage}`,
+					});
+				}
 			}
 
 			const response = await this.client.messages.create({

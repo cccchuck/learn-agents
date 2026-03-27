@@ -1,8 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { Agent } from "./agent.ts";
+import { BackgroundTaskManager } from "./background.ts";
 import { config } from "./config.ts";
 import { loadSkills, skillListSummary } from "./skill.ts";
+import { createToolExecutor } from "./tool.ts";
 import { createAgentTool } from "./tools/agent.ts";
+import { createBgTools } from "./tools/background.ts";
 import { bashTool } from "./tools/bash.ts";
 import { editFileTool } from "./tools/edit-file.ts";
 import { readFileTool } from "./tools/read-file.ts";
@@ -26,8 +29,11 @@ const childTools = [
 	todoWriteTool,
 	taskTool,
 ];
+const childExecutor = createToolExecutor(childTools);
+const bgManager = new BackgroundTaskManager();
+const bgTools = createBgTools(bgManager, childExecutor);
 const agentTool = createAgentTool(client, config.model, childTools);
-const allTools = [...childTools, agentTool, skillTool];
+const allTools = [...childTools, agentTool, skillTool, ...bgTools];
 
 const systemPrompt = [
 	`You are a helpful assistant with access to tools.
@@ -46,6 +52,7 @@ const agent = new Agent({
 	model: config.model,
 	systemPrompt,
 	tools: allTools,
+	bgManager,
 });
 
 // --- REPL ---
