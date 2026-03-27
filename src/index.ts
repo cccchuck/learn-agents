@@ -1,10 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { Agent } from "./agent.ts";
 import { BackgroundTaskManager } from "./background.ts";
 import { config } from "./config.ts";
 import { loadSkills, skillListSummary } from "./skill.ts";
+import { Team } from "./team.ts";
 import { createToolExecutor } from "./tool.ts";
-import { createAgentTool } from "./tools/agent.ts";
 import { createBgTools } from "./tools/background.ts";
 import { bashTool } from "./tools/bash.ts";
 import { editFileTool } from "./tools/edit-file.ts";
@@ -32,28 +31,17 @@ const childTools = [
 const childExecutor = createToolExecutor(childTools);
 const bgManager = new BackgroundTaskManager();
 const bgTools = createBgTools(bgManager, childExecutor);
-const agentTool = createAgentTool(client, config.model, childTools);
-const allTools = [...childTools, agentTool, skillTool, ...bgTools];
 
-const systemPrompt = [
-	`You are a helpful assistant with access to tools.
-Use the tools to help users with tasks on their machine.
-Always explain what you're about to do before using a tool.
-Use spawn_agent when a task benefits from isolated focus or parallel exploration.`,
-	skillSummary
-		? `\nYou have skills available. When a task matches a skill, use the use_skill tool to load it before proceeding.\n\n${skillSummary}`
-		: "",
-]
-	.filter(Boolean)
-	.join("\n");
+const leadTools = [...childTools, skillTool, ...bgTools];
 
-const agent = new Agent({
+const team = new Team(
 	client,
-	model: config.model,
-	systemPrompt,
-	tools: allTools,
-	bgManager,
-});
+	config.model,
+	"lead",
+	leadTools,
+	childTools,
+	skillSummary,
+);
 
 // --- REPL ---
 
@@ -64,13 +52,7 @@ for await (const line of console) {
 	const input = line.trim();
 	if (!input || input === "exit") break;
 
-	if (input === "/compact") {
-		await agent.compact();
-		process.stdout.write(prompt);
-		continue;
-	}
-
-	const reply = await agent.run(input);
+	const reply = await team.run(input);
 	console.log(`\nAssistant > ${reply}\n`);
 	process.stdout.write(prompt);
 }
