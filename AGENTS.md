@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is a Bun + TypeScript project for learning and building AI agents. The project implements a CLI-based agent loop that interacts with the Claude API, equipped with a set of tools.
+A Bun + TypeScript project for learning and building AI agents. Features a team-based architecture where a lead agent coordinates dynamically created worker agents, with tool use, background tasks, context compaction, skills, and persistent task management.
 
 ## Tech Stack
 
@@ -15,15 +15,52 @@ This is a Bun + TypeScript project for learning and building AI agents. The proj
 
 ```
 src/
-├── config.ts          # Reads env vars (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_MODEL)
-├── tool.ts            # ToolDefinition interface, toAnthropicTools(), createToolExecutor()
+├── config.ts              # Env vars: ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_MODEL
+├── tool.ts                # ToolDefinition interface, toAnthropicTools(), createToolExecutor()
+├── agent.ts               # Agent class — reusable agent loop with compact + background drain
+├── team.ts                # Team class — lead agent + dynamic member creation + mailbox
+├── mailbox.ts             # JSONL-based inter-agent messaging (.agents/mailbox/)
+├── background.ts          # BackgroundTaskManager — async task queue with drain
+├── compact.ts             # Context compaction: micro, auto (disk), manual
+├── skill.ts               # Skill loader from project/global directories
 ├── tools/
-│   ├── bash.ts        # Shell execution with dangerous command filtering
-│   ├── read-file.ts   # File reading with offset/limit
-│   ├── edit-file.ts   # String-replacement based file editing
-│   └── todo.ts        # In-memory todo list management
-└── index.ts           # Agent loop + REPL entry point
+│   ├── bash.ts            # Shell execution with dangerous command filtering
+│   ├── read-file.ts       # File reading with offset/limit
+│   ├── edit-file.ts       # String-replacement based file editing
+│   ├── todo.ts            # In-memory todo list
+│   ├── task.ts            # Persistent tasks with dependency tracking (.tasks/)
+│   ├── agent.ts           # spawn_agent — subagent with isolated context
+│   ├── skill.ts           # use_skill — load skill prompt by name
+│   └── background.ts      # bg_run (background bash), bg_list
+└── index.ts               # Entry point — wires up Team + REPL
 ```
+
+## Architecture
+
+### Agent Teams
+
+The main entry point creates a **Team** with a lead agent. The lead can:
+
+- `create_member` — dynamically add worker agents with a name and role
+- `dispatch_agent` — assign tasks to workers
+- `send_mail` / `check_mail` — communicate via JSONL mailbox files
+- `list_members` — see current team
+
+Worker agents get all child tools + mail tools automatically.
+
+### Context Compaction
+
+- **micro_compact** — old tool_results (beyond 6 recent turns) replaced with `[Previous: used toolName]`
+- **auto_compact** — when tokens > 100K, saves full context to `.agents/compact/`, LLM summarizes
+- **manual_compact** — `/compact` command in REPL (currently disabled since lead is Team)
+
+### Background Tasks
+
+`bg_run` dispatches bash commands asynchronously. Completed results are drained into agent context before each API call.
+
+### Skills
+
+Loaded from `~/.agent/skills/`, `~/.claude/skills/`, and `.agents/skills/` (project overrides global). Each skill is a `<dir>/SKILL.md` with YAML frontmatter (name + description). Summaries injected into lead's system prompt; full content loaded via `use_skill` tool.
 
 ## Commands
 
@@ -34,7 +71,7 @@ src/
 ## Adding a New Tool
 
 1. Create a file in `src/tools/` exporting a `ToolDefinition<TInput>`
-2. Register it in `src/index.ts` by adding to `allTools` array
+2. Register it in `src/index.ts` by adding to `childTools` or `leadTools`
 
 Example:
 
