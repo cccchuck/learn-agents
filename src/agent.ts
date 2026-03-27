@@ -1,0 +1,84 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import {
+	createToolExecutor,
+	type ToolDefinition,
+	toAnthropicTools,
+} from "./tool.ts";
+
+export interface AgentOptions {
+	client: Anthropic;
+	model: string;
+	systemPrompt: string;
+	tools: ToolDefinition[];
+}
+
+export class Agent {
+	private client: Anthropic;
+	private model: string;
+	private systemPrompt: string;
+	private tools: Anthropic.Tool[];
+	private executeTool: ReturnType<typeof createToolExecutor>;
+	private messages: Anthropic.MessageParam[] = [];
+
+	constructor(options: AgentOptions) {
+		this.client = options.client;
+		this.model = options.model;
+		this.systemPrompt = options.systemPrompt;
+		this.tools = toAnthropicTools(options.tools);
+		this.executeTool = createToolExecutor(options.tools);
+	}
+
+	async run(userMessage: string): Promise<string> {
+		this.messages.push({ role: "user", content: userMessage });
+
+		const parts: string[] = [];
+
+		while (true) {
+			const response = await this.client.messages.create({
+				model: this.model,
+				max_tokens: 16000,
+				system: this.systemPrompt,
+				tools: this.tools,
+				messages: this.messages,
+			});
+
+			this.messages.push({ role: "assistant", content: response.content });
+
+			for (const block of response.content) {
+				if (block.type === "text" && block.text) {
+					parts.push(block.text);
+				}
+			}
+
+			if (response.stop_reason === "end_turn") break;
+
+			const toolUseBlocks = response.content.filter(
+				(b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
+			);
+
+			if (toolUseBlocks.length === 0) break;
+
+			const toolResults: Anthropic.ToolResultBlockParam[] = [];
+
+			for (const toolUse of toolUseBlocks) {
+				console.log(`\n> [${toolUse.name}]`, JSON.stringify(toolUse.input));
+
+				const content = await this.executeTool(toolUse.name, toolUse.input);
+
+				if (content.startsWith("Error:")) {
+					console.log(`> ${content}`);
+				}
+
+				toolResults.push({
+					type: "tool_result",
+					tool_use_id: toolUse.id,
+					content,
+				});
+			}
+
+			this.messages.push({ role: "user", content: toolResults });
+		}
+
+		return parts.join("\n");
+	}
+}
