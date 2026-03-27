@@ -7,6 +7,7 @@ import { bashTool } from "./tools/bash.ts";
 import { editFileTool } from "./tools/edit-file.ts";
 import { readFileTool } from "./tools/read-file.ts";
 import { createSkillTool } from "./tools/skill.ts";
+import { taskTool } from "./tools/task.ts";
 import { todoWriteTool } from "./tools/todo.ts";
 
 const client = new Anthropic({
@@ -18,7 +19,13 @@ const skills = await loadSkills();
 const skillTool = createSkillTool(skills);
 const skillSummary = skillListSummary(skills);
 
-const childTools = [bashTool, readFileTool, editFileTool, todoWriteTool];
+const childTools = [
+	bashTool,
+	readFileTool,
+	editFileTool,
+	todoWriteTool,
+	taskTool,
+];
 const agentTool = createAgentTool(client, config.model, childTools);
 const allTools = [...childTools, agentTool, skillTool];
 
