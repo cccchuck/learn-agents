@@ -4,13 +4,14 @@ import { createToolExecutor, toAnthropicTools } from "./tool.ts";
 import { bashTool } from "./tools/bash.ts";
 import { editFileTool } from "./tools/edit-file.ts";
 import { readFileTool } from "./tools/read-file.ts";
+import { todoWriteTool } from "./tools/todo.ts";
 
 const client = new Anthropic({
 	baseURL: config.baseURL,
 	apiKey: config.authToken,
 });
 
-const allTools = [bashTool, readFileTool, editFileTool];
+const allTools = [bashTool, readFileTool, editFileTool, todoWriteTool];
 const tools = toAnthropicTools(allTools);
 const executeTool = createToolExecutor(allTools);
 
