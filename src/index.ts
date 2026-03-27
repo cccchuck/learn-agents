@@ -10,8 +10,8 @@ import { createSkillTool } from "./tools/skill.ts";
 import { todoWriteTool } from "./tools/todo.ts";
 
 const client = new Anthropic({
-  baseURL: config.baseURL,
-  apiKey: config.authToken,
+	baseURL: config.baseURL,
+	apiKey: config.authToken,
 });
 
 const skills = await loadSkills();
@@ -23,22 +23,22 @@ const agentTool = createAgentTool(client, config.model, childTools);
 const allTools = [...childTools, agentTool, skillTool];
 
 const systemPrompt = [
-  `You are a helpful assistant with access to tools.
+	`You are a helpful assistant with access to tools.
 Use the tools to help users with tasks on their machine.
 Always explain what you're about to do before using a tool.
 Use spawn_agent when a task benefits from isolated focus or parallel exploration.`,
-  skillSummary
-    ? `\nYou have skills available. When a task matches a skill, use the use_skill tool to load it before proceeding.\n\n${skillSummary}`
-    : "",
+	skillSummary
+		? `\nYou have skills available. When a task matches a skill, use the use_skill tool to load it before proceeding.\n\n${skillSummary}`
+		: "",
 ]
-  .filter(Boolean)
-  .join("\n");
+	.filter(Boolean)
+	.join("\n");
 
 const agent = new Agent({
-  client,
-  model: config.model,
-  systemPrompt,
-  tools: allTools,
+	client,
+	model: config.model,
+	systemPrompt,
+	tools: allTools,
 });
 
 // --- REPL ---
@@ -47,10 +47,16 @@ const prompt = "You > ";
 process.stdout.write(prompt);
 
 for await (const line of console) {
-  const input = line.trim();
-  if (!input || input === "exit") break;
+	const input = line.trim();
+	if (!input || input === "exit") break;
 
-  const reply = await agent.run(input);
-  console.log(`\nAssistant > ${reply}\n`);
-  process.stdout.write(prompt);
+	if (input === "/compact") {
+		await agent.compact();
+		process.stdout.write(prompt);
+		continue;
+	}
+
+	const reply = await agent.run(input);
+	console.log(`\nAssistant > ${reply}\n`);
+	process.stdout.write(prompt);
 }

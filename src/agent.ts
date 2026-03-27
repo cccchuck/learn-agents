@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { autoCompact, manualCompact, microCompact } from "./compact.ts";
 import {
 	createToolExecutor,
 	type ToolDefinition,
@@ -34,6 +35,18 @@ export class Agent {
 		const parts: string[] = [];
 
 		while (true) {
+			microCompact(this.messages);
+
+			const compacted = await autoCompact(
+				this.client,
+				this.model,
+				this.messages,
+			);
+			if (compacted) {
+				this.messages = compacted;
+				console.log("\n> [auto_compact] Context compacted to disk");
+			}
+
 			const response = await this.client.messages.create({
 				model: this.model,
 				max_tokens: 16000,
@@ -80,5 +93,10 @@ export class Agent {
 		}
 
 		return parts.join("\n");
+	}
+
+	async compact(): Promise<void> {
+		this.messages = await manualCompact(this.client, this.model, this.messages);
+		console.log("\n> [manual_compact] Context compacted");
 	}
 }
